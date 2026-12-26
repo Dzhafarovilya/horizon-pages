@@ -1,0 +1,75 @@
+{
+  "generator": "tools/artwork/icons.py",
+  "palette": {
+    "ink": "#070607",
+    "wine": "#5c0e1a",
+    "blood": "#ce2a37",
+    "bone": "#fbf2e1"
+  },
+  "design": "sharp bone monogram H + broken blood eclipse ring",
+  "monogram": "H",
+  "icons": [
+    {
+      "file": "public/icons/icon-192.png",
+      "width": 192,
+      "height": 192,
+      "sizeBytes": 21908,
+      "opaque": false,
+      "markBBox": [
+        31,
+        31,
+        160,
+        159
+      ],
+      "markMarginsPct": [
+        16.1,
+        16.1,
+        16.1,
+        16.7
+      ]
+    },
+    {
+      "file": "public/icons/icon-512.png",
+      "width": 512,
+      "height": 512,
+      "sizeBytes": 82754,
+      "opaque": false,
+      "markBBox": [
+        84,
+        84,
+        427,
+        427
+      ],
+      "markMarginsPct": [
+        16.4,
+        16.4,
+        16.4,
+        16.4
+      ]
+    },
+    {
+      "file": "public/icons/icon-maskable-512.png",
+      "width": 512,
+      "height": 512,
+      "sizeBytes": 66160,
+      "opaque": true,
+      "markBBox": [
+        115,
+        115,
+        396,
+        396
+      ],
+      "markMarginsPct": [
+        22.5,
+        22.5,
+        22.5,
+        22.5
+      ]
+    }
+  ],
+  "favicon": {
+    "file": "public/favicon.svg",
+    "sizeBytes": 1912
+  },
+  "preview": "tools/artwork/preview/icons-preview.png"
+}

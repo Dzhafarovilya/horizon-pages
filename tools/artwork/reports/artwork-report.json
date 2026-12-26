@@ -1,0 +1,50 @@
+{
+  "generator": "tools/artwork/artwork.py",
+  "covers": [
+    {
+      "key": "cover-01",
+      "file": "public/artwork/cover-01.jpg",
+      "mood": "Midnight",
+      "width": 1000,
+      "height": 1000,
+      "quality": 88,
+      "sizeBytes": 118119
+    },
+    {
+      "key": "cover-02",
+      "file": "public/artwork/cover-02.jpg",
+      "mood": "Velvet",
+      "width": 1000,
+      "height": 1000,
+      "quality": 88,
+      "sizeBytes": 109074
+    },
+    {
+      "key": "cover-03",
+      "file": "public/artwork/cover-03.jpg",
+      "mood": "Ashes",
+      "width": 1000,
+      "height": 1000,
+      "quality": 88,
+      "sizeBytes": 139998
+    },
+    {
+      "key": "cover-04",
+      "file": "public/artwork/cover-04.jpg",
+      "mood": "Eclipse",
+      "width": 1000,
+      "height": 1000,
+      "quality": 88,
+      "sizeBytes": 110285
+    },
+    {
+      "key": "cover-05",
+      "file": "public/artwork/cover-05.jpg",
+      "mood": "Thorn",
+      "width": 1000,
+      "height": 1000,
+      "quality": 88,
+      "sizeBytes": 112710
+    }
+  ]
+}

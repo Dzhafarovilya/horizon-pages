@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Horizon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#150d0f"/>
+      <stop offset="1" stop-color="#070607"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".54" r=".52">
+      <stop offset="0" stop-color="#5c0e1a" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#5c0e1a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d43645"/>
+      <stop offset="1" stop-color="#5c0e1a"/>
+    </linearGradient>
+    <linearGradient id="bone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf2e1"/>
+      <stop offset="1" stop-color="#b8a58f"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14.5" fill="url(#bg)"/>
+  <rect width="64" height="64" rx="14.5" fill="url(#glow)"/>
+  <rect x="1" y="1" width="62" height="62" rx="13.8" fill="none" stroke="#ffecd8" stroke-opacity=".10"/>
+  <g fill="none" stroke="url(#wine)" stroke-width="3.875">
+    <path d="M49.27 22.82 A19.56 19.56 0 0 1 22.82 49.18"/>
+    <path d="M14.73 41.18 A19.56 19.56 0 0 1 41.18 14.73"/>
+  </g>
+  <g fill="#000" opacity=".55" transform="translate(.32,.5)">
+    <polygon points="21.75,19.75 23.875,17.875 26.875,17.875 26.875,42.5 24.44,47.375 21.75,42.5"/>
+    <polygon points="37.125,17.875 40.125,17.875 42.25,19.75 42.25,42.5 39.69,47.375 37.125,42.5"/>
+    <polygon points="26.875,29.375 37.125,29.375 37.125,34.375 26.875,34.375"/>
+  </g>
+  <g fill="url(#bone)">
+    <polygon points="21.75,19.75 23.875,17.875 26.875,17.875 26.875,42.5 24.44,47.375 21.75,42.5"/>
+    <polygon points="37.125,17.875 40.125,17.875 42.25,19.75 42.25,42.5 39.69,47.375 37.125,42.5"/>
+    <polygon points="26.875,29.375 37.125,29.375 37.125,34.375 26.875,34.375"/>
+  </g>
+</svg>

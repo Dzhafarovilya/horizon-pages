@@ -1,0 +1,255 @@
+import type { CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronDown, Heart, ImagePlus, ListMusic, ListPlus, SkipForward, SlidersHorizontal } from 'lucide-react';
+import { useAppStore } from '../store';
+import { albumIdFor, artistIdFor } from '../lib/collections';
+import { formatTime } from '../lib/format';
+import { paletteCssVars } from '../lib/cover';
+import { getTrackQuality } from '../lib/quality';
+import { Cover } from './Cover';
+import { ProgressSlider, Transport, VolumeControl } from './PlayerControls';
+
+export function NowPlaying() {
+  const open = useAppStore((state) => state.nowPlayingOpen);
+  const tracks = useAppStore((state) => state.tracks);
+  const currentTrackId = useAppStore((state) => state.currentTrackId);
+  const queue = useAppStore((state) => state.queue);
+  const queueIndex = useAppStore((state) => state.queueIndex);
+  const repeat = useAppStore((state) => state.repeat);
+  const isPlaying = useAppStore((state) => state.isPlaying);
+  const currentTime = useAppStore((state) => state.currentTime);
+  const duration = useAppStore((state) => state.duration);
+  const likedIds = useAppStore((state) => state.likedIds);
+  const eqEnabled = useAppStore((state) => state.eqEnabled);
+  const setNowPlayingOpen = useAppStore((state) => state.setNowPlayingOpen);
+  const setQueueOpen = useAppStore((state) => state.setQueueOpen);
+  const setEqOpen = useAppStore((state) => state.setEqOpen);
+  const toggleLike = useAppStore((state) => state.toggleLike);
+  const openPlaylistPicker = useAppStore((state) => state.openPlaylistPicker);
+  const openCoverEditor = useAppStore((state) => state.openCoverEditor);
+  const seekTo = useAppStore((state) => state.seekTo);
+  const jumpToQueueIndex = useAppStore((state) => state.jumpToQueueIndex);
+
+  if (!open || !currentTrackId) return null;
+  const track = tracks.find((item) => item.id === currentTrackId);
+  if (!track) return null;
+
+  const liked = likedIds.includes(track.id);
+  const max = duration > 0 ? duration : track.duration || 0;
+  const coverSeed = `${track.albumArtist || track.artist}|${track.album}`;
+  const quality = getTrackQuality(track);
+  let nextIndex = -1;
+  if (queueIndex >= 0 && queueIndex < queue.length - 1) nextIndex = queueIndex + 1;
+  else if (repeat === 'all' && queue.length > 0) nextIndex = 0;
+  const nextTrack =
+    nextIndex >= 0 && queue[nextIndex] !== track.id
+      ? tracks.find((item) => item.id === queue[nextIndex])
+      : undefined;
+  const upcomingCount = Math.max(0, queue.length - queueIndex - 1);
+
+  const style = {
+    ...paletteCssVars(coverSeed),
+    '--np-bg': track.coverUrl ? `url("${track.coverUrl}")` : 'none',
+  } as CSSProperties;
+
+  return createPortal(
+    <div className="now-playing" role="dialog" aria-modal="true" aria-label="Сейчас играет" style={style} data-testid="now-playing">
+      <div className="np-backdrop" aria-hidden="true" />
+      <div className="np-scrim" aria-hidden="true" />
+      <div className="np-grain" aria-hidden="true" />
+
+      <header className="np-top">
+        <button
+          type="button"
+          className="np-round-btn"
+          onClick={() => setNowPlayingOpen(false)}
+          aria-label="Свернуть экран «Сейчас играет»"
+          title="Свернуть"
+        >
+          <ChevronDown size={25} />
+        </button>
+        <div className="np-eyebrow">
+          <span className={`np-eq ${isPlaying ? 'is-playing' : ''}`} aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          Сейчас играет
+        </div>
+        <button
+          type="button"
+          className="np-queue-pill"
+          onClick={() => setQueueOpen(true)}
+          aria-label="Открыть очередь"
+        >
+          <ListMusic size={18} />
+          <span>Очередь</span>
+          {upcomingCount > 0 && <span className="np-queue-count">{upcomingCount}</span>}
+        </button>
+      </header>
+
+      <div className="np-body">
+        <div className="np-art-column">
+          <div className="np-art">
+            <div className="np-glow" aria-hidden="true" />
+            <div className="np-vinyl" data-playing={isPlaying} aria-hidden="true">
+              <span className="np-vinyl-groove np-vinyl-groove-one" />
+              <span className="np-vinyl-groove np-vinyl-groove-two" />
+              <span className="np-vinyl-label">
+                <span />
+              </span>
+            </div>
+            <Cover
+              src={track.coverUrl}
+              alt={`Обложка альбома «${track.album}»`}
+              seed={coverSeed}
+              className="np-cover"
+              eager
+              fallbackLabel={track.title}
+            />
+          </div>
+        </div>
+
+        <div className="np-info-column">
+          <div className="np-heading">
+            <div className="np-heading-copy">
+              <div className="np-topline">
+                <a
+                  className="np-artist"
+                  href={`#/artist/${artistIdFor(track.artist)}`}
+                  onClick={() => setNowPlayingOpen(false)}
+                  title={track.artist}
+                >
+                  {track.artist}
+                </a>
+                <div className="np-actions">
+                  <button
+                    type="button"
+                    className="np-action-btn"
+                    onClick={() => openCoverEditor(track.id)}
+                    aria-label={`Изменить обложку «${track.title}»`}
+                    aria-haspopup="dialog"
+                    title="Обложка трека"
+                    data-testid="np-cover-btn"
+                  >
+                    <ImagePlus size={22} />
+                  </button>
+                  <button
+                    type="button"
+                    className="np-action-btn"
+                    onClick={() => openPlaylistPicker(track.id)}
+                    data-testid="np-playlist-btn"
+                    aria-label={`Добавить «${track.title}» в плейлист`}
+                    title="Добавить в плейлист"
+                  >
+                    <ListPlus size={22} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`like-btn np-like ${liked ? 'is-liked' : ''}`}
+                    onClick={() => toggleLike(track.id)}
+                    aria-label={liked ? `Убрать «${track.title}» из любимых` : `Добавить «${track.title}» в любимые`}
+                    aria-pressed={liked}
+                    title={liked ? 'Убрать из любимых' : 'В любимые'}
+                  >
+                    <Heart size={26} fill={liked ? 'currentColor' : 'none'} strokeWidth={1.6} />
+                  </button>
+                </div>
+              </div>
+              <h2 className="np-title" title={track.title}>
+                {track.title}
+              </h2>
+              <a
+                className="np-album"
+                href={`#/album/${albumIdFor(track.albumArtist || track.artist, track.album)}`}
+                onClick={() => setNowPlayingOpen(false)}
+                title={track.album}
+              >
+                {track.album}
+                {track.year ? ` · ${track.year}` : ''}
+              </a>
+              <div className="np-quality">
+                {quality.badge && (
+                  <span className={`quality-badge quality-${quality.badgeTone}`}>{quality.badge}</span>
+                )}
+                <span className="np-quality-label">{quality.label}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="np-progress">
+            <ProgressSlider
+              value={currentTime}
+              max={max}
+              onChange={seekTo}
+              ariaLabel="Позиция воспроизведения"
+              className="np-range"
+            />
+            <div className="np-times">
+              <span>{formatTime(currentTime)}</span>
+              <span>{formatTime(max)}</span>
+            </div>
+          </div>
+
+          <div className="np-transport">
+            <Transport large />
+          </div>
+
+          <div className="np-utilities">
+            <div className="np-volume-group">
+              <VolumeControl large />
+              <button
+                type="button"
+                className={`np-action-btn np-eq-trigger ${eqEnabled ? 'is-active' : ''}`}
+                onClick={() => setEqOpen(true)}
+                aria-label="Открыть эквалайзер"
+                aria-haspopup="dialog"
+                title="Эквалайзер и пресеты (E)"
+                data-testid="np-eq-btn"
+              >
+                <SlidersHorizontal size={20} />
+              </button>
+            </div>
+            {nextTrack ? (
+              <button
+                type="button"
+                className="np-next"
+                onClick={() => jumpToQueueIndex(nextIndex)}
+                title={`Слушать следующим: ${nextTrack.title}`}
+              >
+                <Cover
+                  src={nextTrack.coverUrl}
+                  alt=""
+                  seed={`${nextTrack.albumArtist || nextTrack.artist}|${nextTrack.album}`}
+                  className="np-next-cover"
+                  decorative
+                  fallbackLabel={nextTrack.title}
+                />
+                <span className="np-next-copy">
+                  <span className="np-next-label">Далее</span>
+                  <span className="np-next-title">{nextTrack.title}</span>
+                  <span className="np-next-artist">{nextTrack.artist}</span>
+                </span>
+                <SkipForward size={18} className="np-next-icon" />
+              </button>
+            ) : (
+              <div className="np-next np-next-empty">
+                <span className="np-next-label">Далее</span>
+                <span className="np-next-title">
+                  {repeat === 'one' ? 'Этот трек повторится' : 'Очередь закончится'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <p className="np-footnote">
+            <span className="local-dot" aria-hidden="true" />
+            Играет с вашего устройства. Ничего не загружается в облако.
+          </p>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
