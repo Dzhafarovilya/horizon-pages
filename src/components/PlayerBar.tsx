@@ -2,6 +2,7 @@ import { Heart, ListMusic, Maximize2, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '../store';
 import { artistIdFor } from '../lib/collections';
 import { formatTime } from '../lib/format';
+import { isIOSDevice } from '../lib/platform';
 import { Cover } from './Cover';
 import { ProgressSlider, Transport, VolumeControl } from './PlayerControls';
 
@@ -101,7 +102,7 @@ export function PlayerBar() {
       <div className="player-right">
         <button
           type="button"
-          className={`player-icon-btn player-eq-btn ${eqEnabled ? 'is-active' : ''}`}
+          className={`player-icon-btn player-eq-btn ${eqEnabled && !isIOSDevice() ? 'is-active' : ''}`}
           onClick={() => setEqOpen(true)}
           aria-label="Открыть эквалайзер"
           aria-haspopup="dialog"

@@ -6,6 +6,7 @@ import { albumIdFor, artistIdFor } from '../lib/collections';
 import { formatTime } from '../lib/format';
 import { paletteCssVars } from '../lib/cover';
 import { getTrackQuality } from '../lib/quality';
+import { isIOSDevice } from '../lib/platform';
 import { Cover } from './Cover';
 import { ProgressSlider, Transport, VolumeControl } from './PlayerControls';
 
@@ -201,7 +202,7 @@ export function NowPlaying() {
               <VolumeControl large />
               <button
                 type="button"
-                className={`np-action-btn np-eq-trigger ${eqEnabled ? 'is-active' : ''}`}
+                className={`np-action-btn np-eq-trigger ${eqEnabled && !isIOSDevice() ? 'is-active' : ''}`}
                 onClick={() => setEqOpen(true)}
                 aria-label="Открыть эквалайзер"
                 aria-haspopup="dialog"

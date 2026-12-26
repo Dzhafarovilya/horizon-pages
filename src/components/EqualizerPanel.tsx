@@ -2,6 +2,7 @@ import { useMemo, type CSSProperties } from 'react';
 import { AudioLines, RefreshCw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useAppStore } from '../store';
 import { Modal } from './Modal';
+import { isIOSDevice } from '../lib/platform';
 import {
   EQ_BAND_NAMES,
   EQ_CATEGORY_LABELS,
@@ -110,7 +111,8 @@ export function EqualizerPanel() {
   const setEqOpen = useAppStore((state) => state.setEqOpen);
   const tracks = useAppStore((state) => state.tracks);
   const currentTrackId = useAppStore((state) => state.currentTrackId);
-  const eqEnabled = useAppStore((state) => state.eqEnabled);
+  const iosBackgroundAudio = isIOSDevice();
+  const eqEnabled = useAppStore((state) => state.eqEnabled) && !iosBackgroundAudio;
   const eqAuto = useAppStore((state) => state.eqAuto);
   const eqPresetId = useAppStore((state) => state.eqPresetId);
   const eqBandGains = useAppStore((state) => state.eqBandGains);
@@ -152,8 +154,15 @@ export function EqualizerPanel() {
             type="button"
             className={`eq-power ${eqEnabled ? 'is-on' : ''}`}
             onClick={toggleEqEnabled}
+            disabled={iosBackgroundAudio}
             aria-pressed={eqEnabled}
-            title={eqEnabled ? 'Выключить обработку' : 'Включить обработку'}
+            title={
+              iosBackgroundAudio
+                ? 'На iPhone эквалайзер отключён для фонового воспроизведения'
+                : eqEnabled
+                  ? 'Выключить обработку'
+                  : 'Включить обработку'
+            }
           >
             <span className="eq-switch-track" aria-hidden="true">
               <span />
@@ -171,6 +180,14 @@ export function EqualizerPanel() {
           </button>
         </div>
       </div>
+
+      {iosBackgroundAudio && (
+        <div className="eq-ios-note" role="status" data-testid="eq-ios-note">
+          <strong>Фоновое воспроизведение включено.</strong> На iPhone эквалайзер недоступен: Web Audio
+          приостанавливается при блокировке экрана. Звук идёт напрямую, поэтому продолжает играть в фоне;
+          управлять им можно с экрана блокировки.
+        </div>
+      )}
 
       <div className="eq-source">
         <span className="eq-source-icon" aria-hidden="true">
@@ -209,6 +226,7 @@ export function EqualizerPanel() {
               aria-label="Автоматический выбор пресета по жанру"
               className={`eq-switch ${eqAuto ? 'is-on' : ''}`}
               onClick={toggleEqAuto}
+              disabled={iosBackgroundAudio}
               title={eqAuto ? 'Выключить авто-режим' : 'Включить авто-режим'}
             >
               <span />
@@ -237,6 +255,7 @@ export function EqualizerPanel() {
                       key={preset.id}
                       className={`eq-preset ${active ? 'is-active' : ''}`}
                       onClick={() => selectEqPreset(preset.id)}
+                      disabled={iosBackgroundAudio}
                       aria-pressed={active}
                       title={preset.description}
                     >
@@ -279,7 +298,9 @@ export function EqualizerPanel() {
 
           {!eqEnabled && (
             <div className="eq-off-note" role="status">
-              Обработка выключена. Трек звучит напрямую через Web Audio, полосы не влияют на сигнал.
+              {iosBackgroundAudio
+                ? 'На iPhone эквалайзер отключён: звук идёт напрямую, чтобы продолжать играть в фоне и на заблокированном экране.'
+                : 'Обработка выключена. Трек звучит напрямую через Web Audio, полосы не влияют на сигнал.'}
             </div>
           )}
 
@@ -312,6 +333,7 @@ export function EqualizerPanel() {
                         step={0.5}
                         value={value}
                         onChange={(event) => setEqBand(index, Number(event.target.value))}
+                        disabled={iosBackgroundAudio}
                         style={style}
                         aria-label={name}
                         aria-valuetext={`${formatDb(value)} дБ`}
@@ -337,6 +359,7 @@ export function EqualizerPanel() {
               step={0.5}
               value={eqPreamp}
               onChange={(event) => setEqPreamp(Number(event.target.value))}
+              disabled={iosBackgroundAudio}
               style={{ '--range-progress': `${preampPercent}%` } as CSSProperties}
               aria-label="Предусиление"
               aria-valuetext={`${formatDb(eqPreamp)} дБ`}
@@ -345,7 +368,12 @@ export function EqualizerPanel() {
           </div>
 
           <div className="eq-actions">
-            <button type="button" className="btn btn-quiet btn-small" onClick={resetEq}>
+            <button
+              type="button"
+              className="btn btn-quiet btn-small"
+              onClick={resetEq}
+              disabled={iosBackgroundAudio}
+            >
               <RefreshCw size={14} />
               Сбросить в Flat
             </button>

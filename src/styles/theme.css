@@ -1101,6 +1101,21 @@ body {
   color: var(--muted);
 }
 
+.eq-ios-note {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border: 1px solid rgba(205, 62, 92, 0.25);
+  border-radius: 12px;
+  background: rgba(205, 62, 92, 0.08);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
+
+.eq-ios-note strong {
+  color: var(--text);
+}
+
 .eq-head-actions {
   display: flex;
   align-items: center;

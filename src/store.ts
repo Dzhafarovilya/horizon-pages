@@ -56,15 +56,20 @@ import {
   normalizeEqBands,
 } from './lib/equalizer';
 import { ensureAudioGraph, resumeAudioGraph, updateAudioGraph } from './lib/audio-graph';
+import { configureIOSAudioSession, isIOSDevice } from './lib/platform';
 
 const PREFS_KEY = 'horizon:prefs:v1';
 const LEGACY_PREFS_KEYS = ['fearless:prefs:v1', 'volna:prefs:v1'];
 const audio = new Audio();
 audio.preload = 'metadata';
+// See lib/platform.ts: Web Audio is suspended by iOS in the background, while
+// a direct <audio> element can keep playing on the lock screen.
+const IOS_BACKGROUND_AUDIO = isIOSDevice();
 
 let loadedTrackId: string | null = null;
 let loadedTrackUrl: string | null = null;
 let lastErrorToastAt = 0;
+let lastPositionStateAt = 0;
 let initPromise: Promise<void> | null = null;
 
 const customCoverBlobs = new Map<string, Blob>();
@@ -358,6 +363,25 @@ function updateMediaSession(track: Track): void {
   }
 }
 
+function updateMediaPosition(force = false): void {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+  const session = navigator.mediaSession;
+  if (typeof session.setPositionState !== 'function') return;
+  if (!loadedTrackId || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  const now = Date.now();
+  if (!force && now - lastPositionStateAt < 900) return;
+  lastPositionStateAt = now;
+  try {
+    session.setPositionState({
+      duration: audio.duration,
+      playbackRate: audio.playbackRate || 1,
+      position: Math.max(0, Math.min(audio.currentTime, audio.duration)),
+    });
+  } catch {
+    // Position state is an optional enhancement.
+  }
+}
+
 function reportPlaybackError(trackTitle: string | undefined, tone: ToastTone = 'error'): void {
   const now = Date.now();
   if (now - lastErrorToastAt < 1800) return;
@@ -374,6 +398,7 @@ export const useAppStore = create<AppState>((set, get) => {
   };
 
   const applyEqToGraph = (bands: number[], preamp: number, enabled: boolean, ensure = false): void => {
+    if (IOS_BACKGROUND_AUDIO) return;
     if (ensure) {
       if (!ensureAudioGraph(audio)) return;
       resumeAudioGraph();
@@ -403,10 +428,13 @@ export const useAppStore = create<AppState>((set, get) => {
     const track = currentTrack();
     try {
       if (audio.ended) audio.currentTime = 0;
-      if (ensureAudioGraph(audio)) {
-        resumeAudioGraph();
-        const state = get();
-        updateAudioGraph(state.eqBandGains, state.eqPreamp, state.eqEnabled);
+      configureIOSAudioSession();
+      if (!IOS_BACKGROUND_AUDIO) {
+        if (ensureAudioGraph(audio)) {
+          resumeAudioGraph();
+          const state = get();
+          updateAudioGraph(state.eqBandGains, state.eqPreamp, state.eqEnabled);
+        }
       }
       const result = audio.play();
       if (result && typeof result.catch === 'function') {
@@ -844,6 +872,7 @@ export const useAppStore = create<AppState>((set, get) => {
       if (initPromise) return initPromise;
       initPromise = (async () => {
         set({ libraryLoading: true });
+        configureIOSAudioSession();
         await ensureCustomCoversLoaded();
         audio.volume = get().volume;
         audio.muted = get().muted;
@@ -1825,13 +1854,16 @@ function bindAudioEvents(): void {
     const state = useAppStore.getState();
     if (state.currentTrackId && state.currentTrackId === loadedTrackId) {
       useAppStore.setState({ currentTime: audio.currentTime });
+      updateMediaPosition();
     }
   });
+  audio.addEventListener('seeked', () => updateMediaPosition(true));
   const syncDuration = () => {
     const state = useAppStore.getState();
     if (!state.currentTrackId || state.currentTrackId !== loadedTrackId) return;
     if (Number.isFinite(audio.duration) && audio.duration > 0) {
       useAppStore.setState({ duration: audio.duration });
+      updateMediaPosition(true);
     }
   };
   audio.addEventListener('loadedmetadata', syncDuration);
