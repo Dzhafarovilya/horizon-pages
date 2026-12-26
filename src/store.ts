@@ -27,6 +27,12 @@ import {
 } from './lib/db';
 import { collectDrop } from './lib/drop';
 import {
+  copyIncomingFilesToBrowserLibrary,
+  getBrowserLibraryHandle,
+  isBrowserLibrarySupported,
+  removeBrowserLibrary,
+} from './lib/browser-library';
+import {
   queryHandlePermission,
   relativePathForFile,
   requestHandlePermission,
@@ -286,7 +292,9 @@ export interface AppState extends PersistedPrefs {
   importDirectoryPicker: () => Promise<void>;
   triggerFolderFallback: () => void;
   triggerFilesPicker: () => void;
-  addDirectoryHandle: (handle: FileSystemDirectoryHandle) => Promise<void>;
+  triggerBrowserFilesPicker: () => void;
+  addDirectoryHandle: (handle: FileSystemDirectoryHandle, options?: { browser?: boolean }) => Promise<void>;
+  saveFilesToBrowser: (files: IncomingFile[]) => Promise<void>;
   importIncomingFiles: (files: IncomingFile[]) => Promise<void>;
   handleDrop: (dataTransfer: DataTransfer) => Promise<void>;
   reconnectSources: (ids?: string[]) => Promise<void>;
@@ -613,6 +621,7 @@ export const useAppStore = create<AppState>((set, get) => {
     addedAt: record.addedAt,
     trackCount: get().tracks.filter((track) => track.sourceId === record.id).length,
     needsPermission: false,
+    browser: record.storage === 'browser',
   });
 
   const refreshSourceRecords = async (
@@ -849,6 +858,7 @@ export const useAppStore = create<AppState>((set, get) => {
             addedAt: record.addedAt,
             trackCount: 0,
             needsPermission: false,
+            browser: record.storage === 'browser',
           }));
           set({ sources: initialSources });
 
@@ -1048,8 +1058,9 @@ export const useAppStore = create<AppState>((set, get) => {
     },
     triggerFolderFallback: () => document.getElementById('folder-input')?.click(),
     triggerFilesPicker: () => document.getElementById('file-input')?.click(),
+    triggerBrowserFilesPicker: () => document.getElementById('browser-file-input')?.click(),
 
-    addDirectoryHandle: async (handle) => {
+    addDirectoryHandle: async (handle, options) => {
       if (get().importProgress || get().libraryLoading) {
         get().toast('Сканирование уже идёт — дождитесь завершения', 'info');
         return;
@@ -1062,6 +1073,14 @@ export const useAppStore = create<AppState>((set, get) => {
       }
       const existing = await findMatchingRecord(handle, records);
       if (existing) {
+        if (options?.browser && existing.storage !== 'browser') {
+          existing.storage = 'browser';
+          try {
+            await putSource(existing);
+          } catch {
+            // The handle still works for this session.
+          }
+        }
         await refreshSourceRecords([existing], 'rescan');
         return;
       }
@@ -1073,6 +1092,7 @@ export const useAppStore = create<AppState>((set, get) => {
         kind: 'directory',
         handle,
         addedAt: Date.now(),
+        ...(options?.browser ? { storage: 'browser' as const } : {}),
       };
       let persisted = true;
       try {
@@ -1085,6 +1105,125 @@ export const useAppStore = create<AppState>((set, get) => {
       await refreshSourceRecords([record], 'add');
       if (!persisted) {
         get().toast('Треки добавлены, но доступ к папке не сохранился: после перезагрузки выберите её снова', 'info');
+      }
+    },
+
+    saveFilesToBrowser: async (files) => {
+      if (get().importProgress || get().libraryLoading) {
+        get().toast('Сканирование уже идёт — дождитесь завершения', 'info');
+        return;
+      }
+      const filtered = files.filter(({ file, relativePath }) => isAudioFileName(relativePath || file.name));
+      if (filtered.length === 0) {
+        get().toast('Среди выбранных файлов нет поддерживаемых аудиоформатов', 'info');
+        return;
+      }
+      if (!isBrowserLibrarySupported()) {
+        get().toast('Браузер не поддерживает локальное хранилище. Обновите Safari/Chrome или используйте папку с музыкой.', 'error');
+        return;
+      }
+      const totalBytes = filtered.reduce((sum, { file }) => sum + file.size, 0);
+      try {
+        const estimate = await navigator.storage.estimate?.();
+        if (estimate?.quota && estimate.usage != null && estimate.quota - estimate.usage < totalBytes + 4 * 1024 * 1024) {
+          get().toast('В локальном хранилище браузера недостаточно места для выбранных файлов', 'error');
+          return;
+        }
+      } catch {
+        // Some browsers do not expose an estimate; a write error will be reported below.
+      }
+
+      const previousSessionTracks = get().tracks.filter((track) => track.sourceId === 'session');
+      const wasEmpty = get().tracks.length === 0;
+      setImportProgress({ label: 'Сохраняем музыку в браузер', done: 0, total: filtered.length });
+
+      try {
+        const handle = await getBrowserLibraryHandle(true);
+        const result = await copyIncomingFilesToBrowserLibrary(handle, filtered, {
+          onProgress: (done, total, name) =>
+            setImportProgress({ label: `Сохраняем в браузер: ${name}`, done, total }),
+        });
+        set({ importProgress: null });
+
+        if (result.copied === 0) {
+          get().toast('Не удалось сохранить треки в браузере: возможно, не хватает места', 'error');
+          return;
+        }
+
+        await get().addDirectoryHandle(handle, { browser: true });
+
+        let migratedCount = 0;
+        let migratedCovers = 0;
+        if (previousSessionTracks.length > 0) {
+          const currentTracks = get().tracks;
+          const byPath = new Map<string, Track>();
+          const byBaseName = new Map<string, Track>();
+          for (const track of currentTracks) {
+            // Prefer the freshly scanned persistent tracks; the session copies
+            // are still present until the migration below removes them.
+            if (track.sourceId === 'session') continue;
+            if (!byPath.has(track.relativePath)) byPath.set(track.relativePath, track);
+            const baseName = track.relativePath.split('/').pop() ?? track.relativePath;
+            if (!byBaseName.has(baseName)) byBaseName.set(baseName, track);
+          }
+          const idMap = new Map<string, string>();
+          for (const old of previousSessionTracks) {
+            const oldBase = old.relativePath.split('/').pop() ?? old.relativePath;
+            const target = byPath.get(old.relativePath) ?? byBaseName.get(oldBase);
+            if (target && target.id !== old.id) idMap.set(old.id, target.id);
+          }
+          if (idMap.size > 0) {
+            migratedCount = idMap.size;
+            const oldCoverIds: string[] = [];
+            for (const oldId of idMap.keys()) {
+              const newId = idMap.get(oldId);
+              const blob = customCoverBlobs.get(oldId);
+              if (!newId || !blob) continue;
+              try {
+                await putCustomCover(newId, blob);
+                customCoverBlobs.set(newId, blob);
+                oldCoverIds.push(oldId);
+                migratedCovers += 1;
+              } catch (error) {
+                console.warn('Horizon: не удалось перенести свою обложку', error);
+              }
+            }
+            const likedIds = [
+              ...new Set(get().likedIds.map((id) => idMap.get(id) ?? id)),
+            ];
+            const playlists = get().playlists.map((playlist) => ({
+              ...playlist,
+              trackIds: [...new Set(playlist.trackIds.map((id) => idMap.get(id) ?? id))],
+            }));
+            set({ likedIds, playlists });
+            if (oldCoverIds.length > 0) {
+              await deleteCustomCovers(oldCoverIds);
+              for (const oldId of oldCoverIds) customCoverBlobs.delete(oldId);
+            }
+            applyTracks(get().tracks.filter((track) => !idMap.has(track.id)));
+          }
+        }
+
+        if (result.failed > 0) {
+          get().toast(
+            `Сохранено в браузер ${tracksWord(result.copied)}, но ${result.failed} ${ruPlural(result.failed, 'файл', 'файла', 'файлов')} не записано — возможно, мало места`,
+            'info',
+          );
+        } else {
+          const migratedNote =
+            migratedCount > 0
+              ? ` Перенесено из временной медиатеки: ${tracksWord(migratedCount)}${migratedCovers > 0 ? ' и свои обложки' : ''}.`
+              : '';
+          get().toast(
+            `Сохранено в браузер: ${tracksWord(result.copied)}. Теперь медиатека останется после перезагрузки.${migratedNote}`,
+            'success',
+          );
+        }
+        if (get().tracks.length > 0 && (wasEmpty || migratedCount > 0)) navigate('/library/tracks');
+      } catch (error) {
+        console.error('Horizon: ошибка сохранения музыки в браузер', error);
+        set({ importProgress: null });
+        get().toast('Не удалось сохранить музыку в браузер. Возможно, не хватает места.', 'error');
       }
     },
 
@@ -1135,11 +1274,13 @@ export const useAppStore = create<AppState>((set, get) => {
     requestRemoveSource: (sourceId) => {
       const source = get().sources.find((item) => item.id === sourceId);
       if (!source) return;
+      const browser = !!source.browser;
       get().askConfirm({
-        title: `Отключить «${source.name}»?`,
-        message:
-          'Треки этой папки исчезнут из медиатеки Horizon. Сами файлы на диске останутся нетронутыми. Подключить папку снова можно в любой момент.',
-        confirmLabel: 'Отключить',
+        title: browser ? 'Удалить музыку из браузера?' : `Отключить «${source.name}»?`,
+        message: browser
+          ? 'Треки и локальные копии аудиофайлов в браузере будут удалены, чтобы освободить место. Плейлисты и лайки сохранятся, но пропадут из медиатеки до повторного добавления. Оригинальные файлы на устройстве не тронуты.'
+          : 'Треки этой папки исчезнут из медиатеки Horizon. Сами файлы на диске останутся нетронутыми. Подключить папку снова можно в любой момент.',
+        confirmLabel: browser ? 'Удалить из браузера' : 'Отключить',
         danger: true,
         onConfirm: () => {
           void get().removeSource(sourceId);
@@ -1166,7 +1307,12 @@ export const useAppStore = create<AppState>((set, get) => {
         revokeIfBlob(track.audioUrl);
         revokeIfBlob(track.coverUrl);
       }
-      if (source) get().toast(`Источник «${source.name}» отключён`, 'info');
+      if (source?.browser) {
+        await removeBrowserLibrary();
+        get().toast('Локальная копия музыки в браузере удалена', 'info');
+      } else if (source) {
+        get().toast(`Источник «${source.name}» отключён`, 'info');
+      }
     },
 
     requestRemoveSessionTracks: () => {

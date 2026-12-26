@@ -59,6 +59,8 @@ export interface SourceInfo {
   addedAt: number;
   trackCount: number;
   needsPermission: boolean;
+  /** True for the browser-local OPFS copy (not a folder on disk). */
+  browser?: boolean;
 }
 
 export interface SourceRecord {
@@ -67,6 +69,8 @@ export interface SourceRecord {
   kind: 'directory';
   handle: FileSystemDirectoryHandle;
   addedAt: number;
+  /** Marks the persistent OPFS copy created by "Сохранить в браузер". */
+  storage?: 'browser';
 }
 
 export interface CachedTrack {

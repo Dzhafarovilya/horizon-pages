@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '../store';
+import { isBrowserLibrarySupported } from '../lib/browser-library';
 import { ruPlural, tracksWord } from '../lib/format';
 import { Modal } from './Modal';
 
@@ -23,12 +24,15 @@ export function AddMusicModal() {
   const setAddMusicOpen = useAppStore((state) => state.setAddMusicOpen);
   const importDirectoryPicker = useAppStore((state) => state.importDirectoryPicker);
   const triggerFilesPicker = useAppStore((state) => state.triggerFilesPicker);
+  const triggerBrowserFilesPicker = useAppStore((state) => state.triggerBrowserFilesPicker);
   const reconnectSources = useAppStore((state) => state.reconnectSources);
   const rescanLibrary = useAppStore((state) => state.rescanLibrary);
   const requestRemoveSource = useAppStore((state) => state.requestRemoveSource);
   const requestRemoveSessionTracks = useAppStore((state) => state.requestRemoveSessionTracks);
 
   const fsSupported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+  const browserSupported = isBrowserLibrarySupported();
+  const showFolderOption = fsSupported || !browserSupported;
   const busy = !!importProgress || libraryLoading;
   const sessionCount = tracks.filter((track) => track.sourceId === 'session').length;
   const hasPersistentSources = sources.length > 0;
@@ -77,30 +81,80 @@ export function AddMusicModal() {
       )}
 
       <div className="import-options">
-        <button
-          type="button"
-          className="import-option import-option-primary"
-          onClick={() => void importDirectoryPicker()}
-          disabled={busy}
-          data-testid="pick-folder"
-          data-autofocus
-        >
-          <span className="import-option-icon">
-            <FolderOpen size={24} />
-          </span>
-          <span className="import-option-copy">
-            <span className="import-option-title">
-              Папка с музыкой
-              {fsSupported && <span className="pill pill-accent">Рекомендуем</span>}
+        {!fsSupported && browserSupported && (
+          <button
+            type="button"
+            className="import-option import-option-primary"
+            onClick={triggerBrowserFilesPicker}
+            disabled={busy}
+            data-testid="pick-browser"
+            data-autofocus
+          >
+            <span className="import-option-icon">
+              <HardDrive size={24} />
             </span>
-            <span className="import-option-text">
-              {fsSupported
-                ? 'Найдём все треки и вложенные альбомы. Доступ сохранится после перезагрузки.'
-                : 'В этом браузере папка добавится до перезагрузки. Для постоянной библиотеки откройте Horizon в Chrome или Edge.'}
+            <span className="import-option-copy">
+              <span className="import-option-title">
+                Сохранить в браузер
+                <span className="pill pill-accent">Рекомендуем</span>
+              </span>
+              <span className="import-option-text">
+                Скопируем выбранные треки в локальное хранилище браузера. После перезагрузки треки, обложки и
+                плейлисты останутся на месте. Займёт место на устройстве.
+              </span>
             </span>
-          </span>
-          <ArrowRight size={19} className="import-option-arrow" />
-        </button>
+            <ArrowRight size={19} className="import-option-arrow" />
+          </button>
+        )}
+
+        {showFolderOption && (
+          <button
+            type="button"
+            className={`import-option ${fsSupported ? 'import-option-primary' : ''}`}
+            onClick={() => void importDirectoryPicker()}
+            disabled={busy}
+            data-testid="pick-folder"
+            data-autofocus={fsSupported ? true : undefined}
+          >
+            <span className="import-option-icon">
+              <FolderOpen size={24} />
+            </span>
+            <span className="import-option-copy">
+              <span className="import-option-title">
+                Папка с музыкой
+                {fsSupported && <span className="pill pill-accent">Рекомендуем</span>}
+              </span>
+              <span className="import-option-text">
+                {fsSupported
+                  ? 'Найдём все треки и вложенные альбомы. Доступ сохранится после перезагрузки.'
+                  : 'В этом браузере папка добавится до перезагрузки. Для постоянной библиотеки откройте Horizon в Chrome или Edge.'}
+              </span>
+            </span>
+            <ArrowRight size={19} className="import-option-arrow" />
+          </button>
+        )}
+
+        {fsSupported && browserSupported && (
+          <button
+            type="button"
+            className="import-option"
+            onClick={triggerBrowserFilesPicker}
+            disabled={busy}
+            data-testid="pick-browser"
+          >
+            <span className="import-option-icon">
+              <HardDrive size={24} />
+            </span>
+            <span className="import-option-copy">
+              <span className="import-option-title">Сохранить в браузер</span>
+              <span className="import-option-text">
+                Скопируем выбранные файлы в локальное хранилище браузера — они останутся после перезагрузки.
+                Удобно, если браузер не сохраняет доступ к папке.
+              </span>
+            </span>
+            <ArrowRight size={19} className="import-option-arrow" />
+          </button>
+        )}
 
         <button
           type="button"
@@ -115,7 +169,8 @@ export function AddMusicModal() {
           <span className="import-option-copy">
             <span className="import-option-title">Отдельные файлы</span>
             <span className="import-option-text">
-              FLAC, WAV, AIFF, M4A, AAC, MP3, OGG, OPUS. Файлы добавляются до перезагрузки страницы.
+              FLAC, WAV, AIFF, M4A, AAC, MP3, OGG, OPUS. Файлы добавляются только до перезагрузки страницы.
+              Для постоянного хранения выберите «Сохранить в браузер».
             </span>
           </span>
           <ArrowRight size={19} className="import-option-arrow" />
@@ -138,7 +193,7 @@ export function AddMusicModal() {
             <h3 className="sources-title">Источники</h3>
             <span className="sources-count">
               {sources.length > 0
-                ? `${sources.length} ${ruPlural(sources.length, 'папка', 'папки', 'папок')}`
+                ? `${sources.length} ${ruPlural(sources.length, 'источник', 'источника', 'источников')}`
                 : 'сессия'}
             </span>
           </div>
@@ -146,17 +201,17 @@ export function AddMusicModal() {
             {sources.map((source) => (
               <li className="source-row" key={source.id}>
                 <span className="source-icon" aria-hidden="true">
-                  <FolderOpen size={18} />
+                  {source.browser ? <HardDrive size={18} /> : <FolderOpen size={18} />}
                 </span>
                 <div className="source-copy">
                   <span className="source-name" title={source.name}>
-                    {source.name}
+                    {source.browser ? 'Музыка в браузере' : source.name}
                   </span>
                   <span className={`source-meta ${source.needsPermission ? 'is-warn' : ''}`}>
                     {source.needsPermission
                       ? 'Нужен доступ — браузер сбросил разрешение'
                       : source.trackCount > 0
-                        ? tracksWord(source.trackCount)
+                        ? `${source.browser ? 'Локальная копия · ' : ''}${tracksWord(source.trackCount)}`
                         : 'Аудиофайлы не найдены'}
                   </span>
                 </div>
@@ -174,8 +229,8 @@ export function AddMusicModal() {
                   type="button"
                   className="icon-btn source-remove"
                   onClick={() => requestRemoveSource(source.id)}
-                  aria-label={`Отключить папку «${source.name}»`}
-                  title="Отключить папку"
+                  aria-label={source.browser ? 'Удалить музыку из браузера' : `Отключить папку «${source.name}»`}
+                  title={source.browser ? 'Удалить из браузера' : 'Отключить папку'}
                 >
                   <Trash2 size={16} />
                 </button>

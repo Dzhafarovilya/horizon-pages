@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useAppStore } from '../store';
+import { isBrowserLibrarySupported } from '../lib/browser-library';
 import { buildAlbums, buildArtists, getLikedTracks, sortTracks } from '../lib/collections';
 import { formatLongDuration, formatTodayEyebrow, getGreeting, resolveAsset, ruPlural, tracksWord } from '../lib/format';
 import { Cover } from '../components/Cover';
@@ -41,6 +42,7 @@ export function HomePage() {
   const likedIds = useAppStore((state) => state.likedIds);
   const setAddMusicOpen = useAppStore((state) => state.setAddMusicOpen);
   const triggerFilesPicker = useAppStore((state) => state.triggerFilesPicker);
+  const triggerBrowserFilesPicker = useAppStore((state) => state.triggerBrowserFilesPicker);
   const openPlaylistModal = useAppStore((state) => state.openPlaylistModal);
   const playContext = useAppStore((state) => state.playContext);
   const shufflePlay = useAppStore((state) => state.shufflePlay);
@@ -51,6 +53,11 @@ export function HomePage() {
   const addedOrder = useMemo(() => sortTracks(tracks, 'added'), [tracks]);
   const allIds = useMemo(() => addedOrder.map((track) => track.id), [addedOrder]);
   const totalDuration = useMemo(() => tracks.reduce((total, track) => total + track.duration, 0), [tracks]);
+  const fsSupported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+  const browserStoreSupported = isBrowserLibrarySupported();
+  // On phones (no persistent folder handles) make the durable browser copy the
+  // main call to action instead of the session-only file picker.
+  const browserSavePrimary = !fsSupported && browserStoreSupported;
 
   if (tracks.length === 0) {
     return (
@@ -65,12 +72,23 @@ export function HomePage() {
               <button
                 type="button"
                 className="btn btn-accent btn-large"
-                onClick={() => setAddMusicOpen(true)}
+                onClick={browserSavePrimary ? triggerBrowserFilesPicker : () => setAddMusicOpen(true)}
                 data-testid="onboarding-add"
               >
-                <FolderOpen size={19} />
-                Выбрать папку с музыкой
+                {browserSavePrimary ? <HardDrive size={19} /> : <FolderOpen size={19} />}
+                {browserSavePrimary ? 'Сохранить музыку в браузер' : 'Выбрать папку с музыкой'}
               </button>
+              {fsSupported && browserStoreSupported && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-large"
+                  onClick={triggerBrowserFilesPicker}
+                  data-testid="onboarding-save"
+                >
+                  <HardDrive size={18} />
+                  Сохранить в браузер
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-outline btn-large"
@@ -78,7 +96,7 @@ export function HomePage() {
                 data-testid="onboarding-files"
               >
                 <FileAudio size={18} />
-                Выбрать отдельные файлы
+                {browserSavePrimary ? 'Отдельные файлы (временно)' : 'Выбрать отдельные файлы (временно)'}
               </button>
             </div>
             <div className="onboarding-secondary">

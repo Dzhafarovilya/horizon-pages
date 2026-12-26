@@ -42,6 +42,7 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const browserInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
   useEffect(() => {
@@ -172,6 +173,18 @@ export default function App() {
     void state.importIncomingFiles(incoming);
   };
 
+  const handleBrowserFileInput = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (files.length === 0) return;
+    const incoming = files
+      .filter((file) => isAudioFileName(file.name))
+      .map((file) => fileToIncoming(file, false));
+    const state = useAppStore.getState();
+    state.setAddMusicOpen(false);
+    void state.saveFilesToBrowser(incoming);
+  };
+
   if (!hydrated) return <BootSplash />;
 
   let content: ReactNode;
@@ -249,6 +262,18 @@ export default function App() {
         multiple
         tabIndex={-1}
         onChange={handleFolderInput}
+        aria-hidden="true"
+      />
+      <input
+        ref={browserInputRef}
+        id="browser-file-input"
+        data-testid="browser-file-input"
+        className="visually-hidden"
+        type="file"
+        accept={AUDIO_ACCEPT}
+        multiple
+        tabIndex={-1}
+        onChange={handleBrowserFileInput}
         aria-hidden="true"
       />
     </div>
