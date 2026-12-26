@@ -4,6 +4,7 @@ import type { LibraryTab } from '../types';
 export type Route =
   | { name: 'home' }
   | { name: 'search' }
+  | { name: 'releases' }
   | { name: 'library'; tab: LibraryTab }
   | { name: 'liked' }
   | { name: 'playlist'; id: string }
@@ -25,6 +26,8 @@ export function parseRoute(hash: string): Route {
   switch (parts[0]) {
     case 'search':
       return { name: 'search' };
+    case 'releases':
+      return { name: 'releases' };
     case 'library':
       return { name: 'library', tab: isTab(parts[1]) ? parts[1] : 'tracks' };
     case 'liked':

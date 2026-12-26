@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react';
-import { Heart, House, LibraryBig, ListMusic, Plus, Search, X } from 'lucide-react';
+import { BellRing, Heart, House, LibraryBig, ListMusic, Plus, Search, X } from 'lucide-react';
 import { useAppStore } from '../store';
 import { useRoute } from '../lib/router';
 import { getLikedTracks, getPlaylistCovers } from '../lib/collections';
@@ -23,6 +23,7 @@ export function Sidebar() {
 
   const isHome = route.name === 'home';
   const isSearch = route.name === 'search';
+  const isReleases = route.name === 'releases';
   const isLibrary = route.name === 'library';
   const isLiked = route.name === 'liked';
 
@@ -72,6 +73,17 @@ export function Sidebar() {
               <LibraryBig size={19} strokeWidth={1.9} />
             </span>
             Моя медиатека
+          </a>
+          <a
+            className={`nav-item ${isReleases ? 'is-active' : ''}`}
+            href="#/releases"
+            onClick={close}
+            aria-current={isReleases ? 'page' : undefined}
+          >
+            <span className="nav-icon">
+              <BellRing size={19} strokeWidth={1.9} />
+            </span>
+            Релизы
           </a>
         </nav>
 

@@ -23,6 +23,7 @@ import {
 } from './components/Feedback';
 import { HomePage } from './pages/HomePage';
 import { SearchPage } from './pages/SearchPage';
+import { ReleasesPage } from './pages/ReleasesPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { PlaylistPage } from './pages/PlaylistPage';
 import { AlbumPage } from './pages/AlbumPage';
@@ -196,6 +197,9 @@ export default function App() {
       break;
     case 'search':
       content = <SearchPage />;
+      break;
+    case 'releases':
+      content = <ReleasesPage />;
       break;
     case 'library':
       content = <LibraryPage tab={route.tab} />;
