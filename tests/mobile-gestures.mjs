@@ -178,10 +178,42 @@ try {
   check((await page.locator('[data-testid="now-playing"]').count()) === 0, 'long swipe down collapses Now Playing');
   check((await page.locator('[data-testid="player-bar"]').count()) === 1, 'mini-player is visible again after swipe');
 
-  // Upward swipe (which may scroll the content) must NOT close the sheet.
+  // Swipe right on a regular screen opens the sidebar (the hamburger menu).
+  const menuSwipeStart = await page.evaluate(() => {
+    const main = document.querySelector('.main');
+    if (!main) return { x: 80, y: 360 };
+    const rect = main.getBoundingClientRect();
+    return { x: Math.round(rect.left + 70), y: Math.round(rect.top + Math.min(rect.height - 80, 280)) };
+  });
+  await swipe(client, menuSwipeStart, { x: menuSwipeStart.x + 180, y: menuSwipeStart.y }, 10, 16);
+  await page.waitForSelector('.sidebar.is-open', { timeout: 3000 });
+  check((await page.locator('.sidebar.is-open').count()) === 1, 'swipe right on a regular screen opens the sidebar');
+  await page.waitForTimeout(500);
+  await swipe(client, { x: 250, y: 400 }, { x: 90, y: 400 }, 10, 16);
+  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !document.querySelector('.sidebar.is-open'), null, { timeout: 3000 });
+  check((await page.locator('.sidebar.is-open').count()) === 0, 'swipe left closes the sidebar');
+
+  // Re-open Now Playing for horizontal queue and upward swipe tests.
   await page.touchscreen.tap(blank.x, blank.y);
   await page.waitForSelector('[data-testid="now-playing"]', { timeout: 3000 });
   await page.waitForTimeout(500);
+
+  // A tiny horizontal pull snaps back and does not open the queue.
+  await swipe(client, { x: 120, y: 250 }, { x: 150, y: 250 }, 4, 30);
+  await page.waitForTimeout(400);
+  check((await page.locator('[data-testid="queue-drawer"]').count()) === 0, 'small right swipe does not open the queue');
+  check((await page.locator('[data-testid="now-playing"]').count()) === 1, 'small right swipe keeps Now Playing open');
+
+  // Swipe right in Now Playing opens the queue (the three-line button).
+  await swipe(client, { x: 110, y: 250 }, { x: 290, y: 250 }, 12, 16);
+  await page.waitForSelector('[data-testid="queue-drawer"]', { timeout: 3000 });
+  check((await page.locator('[data-testid="queue-drawer"]').count()) === 1, 'swipe right in Now Playing opens the queue');
+  await page.locator('.queue-close').tap();
+  await page.waitForSelector('[data-testid="queue-drawer"]', { state: 'detached', timeout: 3000 });
+  check((await page.locator('[data-testid="now-playing"]').count()) === 1, 'closing the queue returns to Now Playing');
+
+  // Upward swipe (which may scroll the content) must NOT close the sheet.
   await swipe(client, { x: 195, y: 500 }, { x: 195, y: 420 }, 8, 20);
   await page.waitForTimeout(300);
   check((await page.locator('[data-testid="now-playing"]').count()) === 1, 'upward swipe does not close Now Playing');

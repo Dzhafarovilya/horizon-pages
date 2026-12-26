@@ -2,6 +2,7 @@ import { useEffect, useRef, type ChangeEvent, type ReactNode } from 'react';
 import { useAppStore, fileToIncoming } from './store';
 import { useRoute, routeKey } from './lib/router';
 import { isAudioFileName } from './lib/metadata';
+import { useSwipeMenu } from './lib/useSwipeMenu';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { PlayerBar } from './components/PlayerBar';
@@ -48,6 +49,7 @@ export default function App() {
   useEffect(() => {
     void init();
   }, [init]);
+  useSwipeMenu();
 
   // Folder picker fallback: webkitdirectory has to be set as an attribute.
   useEffect(() => {

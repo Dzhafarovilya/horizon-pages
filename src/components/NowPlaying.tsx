@@ -11,11 +11,15 @@ import { Cover } from './Cover';
 import { ProgressSlider, Transport, VolumeControl } from './PlayerControls';
 
 /**
- * Swipe-down-to-collapse for the full-screen player. Upward/horizontal gestures
- * and internal scrolling are left to the browser. The close button stays
- * available as an accessible alternative.
+ * Gestures for the full-screen player: swipe down to collapse, swipe right to
+ * open the queue. Upward/left gestures and internal scrolling are left to the
+ * browser. The close and queue buttons stay available as accessible fallbacks.
  */
-function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
+function useNowPlayingGestures(
+  open: boolean,
+  onClose: (open: boolean) => void,
+  onOpenQueue: (open: boolean) => void,
+) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const suppressClickRef = useRef(0);
 
@@ -28,14 +32,21 @@ function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
     let startX = 0;
     let startY = 0;
     let lastY = 0;
+    let lastX = 0;
     let lastT = 0;
     let velocity = 0;
     let deltaY = 0;
+    let deltaX = 0;
+    let axis: 'x' | 'y' | null = null;
     let closeTimer = 0;
     let settleTimer = 0;
+    let queueTimer = 0;
     const scrollBody = () => root.querySelector<HTMLElement>('.np-body');
 
     const onStart = (event: TouchEvent) => {
+      // A fresh touch is a new intent; don't suppress its click because of a
+      // previous swipe gesture.
+      suppressClickRef.current = 0;
       if (event.touches.length !== 1) {
         active = false;
         return;
@@ -45,19 +56,18 @@ function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
         active = false;
         return;
       }
-      if ((scrollBody()?.scrollTop ?? 0) > 0) {
-        active = false;
-        return;
-      }
       const touch = event.touches[0];
       active = true;
       dragging = false;
+      axis = null;
       startX = touch.clientX;
       startY = touch.clientY;
       lastY = touch.clientY;
+      lastX = touch.clientX;
       lastT = performance.now();
       velocity = 0;
       deltaY = 0;
+      deltaX = 0;
       window.clearTimeout(settleTimer);
     };
 
@@ -66,11 +76,18 @@ function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
       const touch = event.touches[0];
       const dx = touch.clientX - startX;
       const dy = touch.clientY - startY;
-      if (!dragging) {
-        // Let vertical scrolling (upward) and horizontal gestures pass through.
-        if (dy < 8 || Math.abs(dx) > Math.abs(dy)) return;
-        if ((scrollBody()?.scrollTop ?? 0) > 0) {
-          active = false;
+      if (!axis) {
+        // Swipe right opens the queue; swipe down pulls the sheet. Upward,
+        // leftward and mostly-vertical scrolling stays with the browser.
+        if (dx >= 12 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          axis = 'x';
+        } else if (dy >= 8 && dy > Math.abs(dx)) {
+          if ((scrollBody()?.scrollTop ?? 0) > 0) {
+            active = false;
+            return;
+          }
+          axis = 'y';
+        } else {
           return;
         }
         dragging = true;
@@ -81,11 +98,19 @@ function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
       if (event.cancelable) event.preventDefault();
       const now = performance.now();
       const elapsed = now - lastT;
-      if (elapsed > 0) velocity = (touch.clientY - lastY) / elapsed;
-      lastY = touch.clientY;
-      lastT = now;
-      deltaY = Math.max(0, dy);
-      root.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+      if (axis === 'x') {
+        if (elapsed > 0) velocity = (touch.clientX - lastX) / elapsed;
+        lastX = touch.clientX;
+        lastT = now;
+        deltaX = Math.max(0, dx);
+        root.style.transform = `translate3d(${deltaX}px, 0, 0)`;
+      } else {
+        if (elapsed > 0) velocity = (touch.clientY - lastY) / elapsed;
+        lastY = touch.clientY;
+        lastT = now;
+        deltaY = Math.max(0, dy);
+        root.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+      }
     };
 
     const finish = (cancelled: boolean) => {
@@ -94,6 +119,22 @@ function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
       if (!dragging) return;
       dragging = false;
       root.classList.remove('is-dragging');
+      if (axis === 'x') {
+        const thresholdX = Math.max(64, Math.min(120, window.innerWidth * 0.18));
+        const shouldOpenQueue = !cancelled && (deltaX >= thresholdX || (deltaX > 28 && velocity > 0.5));
+        suppressClickRef.current = performance.now() + 400;
+        root.style.transition = 'transform 0.2s cubic-bezier(0.22, 0.8, 0.36, 1)';
+        root.style.transform = 'translate3d(0, 0, 0)';
+        settleTimer = window.setTimeout(() => {
+          if (!root.isConnected) return;
+          root.style.transition = '';
+          root.style.transform = '';
+        }, 260);
+        if (shouldOpenQueue) {
+          queueTimer = window.setTimeout(() => onOpenQueue(true), 60);
+        }
+        return;
+      }
       const threshold = Math.max(84, Math.min(140, window.innerHeight * 0.14));
       const shouldClose = !cancelled && (deltaY >= threshold || (deltaY > 36 && velocity > 0.55));
       if (shouldClose) {
@@ -124,6 +165,7 @@ function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
     return () => {
       window.clearTimeout(closeTimer);
       window.clearTimeout(settleTimer);
+      window.clearTimeout(queueTimer);
       root.removeEventListener('touchstart', onStart);
       root.removeEventListener('touchmove', onMove);
       root.removeEventListener('touchend', onEnd);
@@ -132,7 +174,7 @@ function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
       root.style.transition = '';
       root.style.transform = '';
     };
-  }, [open, onClose]);
+  }, [open, onClose, onOpenQueue]);
 
   return { sheetRef, suppressClickRef };
 }
@@ -157,7 +199,7 @@ export function NowPlaying() {
   const openCoverEditor = useAppStore((state) => state.openCoverEditor);
   const seekTo = useAppStore((state) => state.seekTo);
   const jumpToQueueIndex = useAppStore((state) => state.jumpToQueueIndex);
-  const { sheetRef, suppressClickRef } = useSwipeDownToClose(open, setNowPlayingOpen);
+  const { sheetRef, suppressClickRef } = useNowPlayingGestures(open, setNowPlayingOpen, setQueueOpen);
 
   if (!open || !currentTrackId) return null;
   const track = tracks.find((item) => item.id === currentTrackId);
