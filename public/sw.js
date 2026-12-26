@@ -1,6 +1,6 @@
 // All paths are resolved against the service worker's own location, so the
 // same build also works from a GitHub Pages project subpath (/<repo>/).
-const CACHE = 'horizon-shell-pages-v4';
+const CACHE = 'horizon-shell-pages-v5';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const ROOT_URL = new URL('./', self.location.href).href;
 const SHELL = [

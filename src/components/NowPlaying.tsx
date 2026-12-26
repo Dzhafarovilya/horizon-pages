@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Heart, ImagePlus, ListMusic, ListPlus, SkipForward, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '../store';
@@ -9,6 +9,133 @@ import { getTrackQuality } from '../lib/quality';
 import { isIOSDevice } from '../lib/platform';
 import { Cover } from './Cover';
 import { ProgressSlider, Transport, VolumeControl } from './PlayerControls';
+
+/**
+ * Swipe-down-to-collapse for the full-screen player. Upward/horizontal gestures
+ * and internal scrolling are left to the browser. The close button stays
+ * available as an accessible alternative.
+ */
+function useSwipeDownToClose(open: boolean, onClose: (open: boolean) => void) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const suppressClickRef = useRef(0);
+
+  useEffect(() => {
+    const root = sheetRef.current;
+    if (!open || !root) return;
+
+    let active = false;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let lastT = 0;
+    let velocity = 0;
+    let deltaY = 0;
+    let closeTimer = 0;
+    let settleTimer = 0;
+    const scrollBody = () => root.querySelector<HTMLElement>('.np-body');
+
+    const onStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        active = false;
+        return;
+      }
+      const target = event.target as Element | null;
+      if (target?.closest('input, textarea, select, [role="slider"], .range, .progress-range')) {
+        active = false;
+        return;
+      }
+      if ((scrollBody()?.scrollTop ?? 0) > 0) {
+        active = false;
+        return;
+      }
+      const touch = event.touches[0];
+      active = true;
+      dragging = false;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      lastY = touch.clientY;
+      lastT = performance.now();
+      velocity = 0;
+      deltaY = 0;
+      window.clearTimeout(settleTimer);
+    };
+
+    const onMove = (event: TouchEvent) => {
+      if (!active || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      if (!dragging) {
+        // Let vertical scrolling (upward) and horizontal gestures pass through.
+        if (dy < 8 || Math.abs(dx) > Math.abs(dy)) return;
+        if ((scrollBody()?.scrollTop ?? 0) > 0) {
+          active = false;
+          return;
+        }
+        dragging = true;
+        // Once a drag starts, disable the opening CSS animation on this mount.
+        root.classList.add('is-interacted', 'is-dragging');
+        root.style.transition = 'none';
+      }
+      if (event.cancelable) event.preventDefault();
+      const now = performance.now();
+      const elapsed = now - lastT;
+      if (elapsed > 0) velocity = (touch.clientY - lastY) / elapsed;
+      lastY = touch.clientY;
+      lastT = now;
+      deltaY = Math.max(0, dy);
+      root.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+    };
+
+    const finish = (cancelled: boolean) => {
+      if (!active) return;
+      active = false;
+      if (!dragging) return;
+      dragging = false;
+      root.classList.remove('is-dragging');
+      const threshold = Math.max(84, Math.min(140, window.innerHeight * 0.14));
+      const shouldClose = !cancelled && (deltaY >= threshold || (deltaY > 36 && velocity > 0.55));
+      if (shouldClose) {
+        suppressClickRef.current = performance.now() + 400;
+        window.clearTimeout(settleTimer);
+        root.style.transition = 'transform 0.2s cubic-bezier(0.22, 0.8, 0.36, 1)';
+        root.style.transform = 'translate3d(0, 105%, 0)';
+        closeTimer = window.setTimeout(() => onClose(false), 200);
+      } else {
+        root.style.transition = 'transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1)';
+        root.style.transform = 'translate3d(0, 0, 0)';
+        settleTimer = window.setTimeout(() => {
+          if (!root.isConnected) return;
+          root.style.transition = '';
+          root.style.transform = '';
+        }, 260);
+      }
+    };
+
+    const onEnd = () => finish(false);
+    const onCancel = () => finish(true);
+
+    root.addEventListener('touchstart', onStart, { passive: true });
+    root.addEventListener('touchmove', onMove, { passive: false });
+    root.addEventListener('touchend', onEnd, { passive: true });
+    root.addEventListener('touchcancel', onCancel, { passive: true });
+
+    return () => {
+      window.clearTimeout(closeTimer);
+      window.clearTimeout(settleTimer);
+      root.removeEventListener('touchstart', onStart);
+      root.removeEventListener('touchmove', onMove);
+      root.removeEventListener('touchend', onEnd);
+      root.removeEventListener('touchcancel', onCancel);
+      root.classList.remove('is-dragging');
+      root.style.transition = '';
+      root.style.transform = '';
+    };
+  }, [open, onClose]);
+
+  return { sheetRef, suppressClickRef };
+}
 
 export function NowPlaying() {
   const open = useAppStore((state) => state.nowPlayingOpen);
@@ -30,6 +157,7 @@ export function NowPlaying() {
   const openCoverEditor = useAppStore((state) => state.openCoverEditor);
   const seekTo = useAppStore((state) => state.seekTo);
   const jumpToQueueIndex = useAppStore((state) => state.jumpToQueueIndex);
+  const { sheetRef, suppressClickRef } = useSwipeDownToClose(open, setNowPlayingOpen);
 
   if (!open || !currentTrackId) return null;
   const track = tracks.find((item) => item.id === currentTrackId);
@@ -54,7 +182,21 @@ export function NowPlaying() {
   } as CSSProperties;
 
   return createPortal(
-    <div className="now-playing" role="dialog" aria-modal="true" aria-label="Сейчас играет" style={style} data-testid="now-playing">
+    <div
+      ref={sheetRef}
+      className="now-playing"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Сейчас играет"
+      style={style}
+      data-testid="now-playing"
+      onClickCapture={(event) => {
+        if (performance.now() < suppressClickRef.current) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
       <div className="np-backdrop" aria-hidden="true" />
       <div className="np-scrim" aria-hidden="true" />
       <div className="np-grain" aria-hidden="true" />

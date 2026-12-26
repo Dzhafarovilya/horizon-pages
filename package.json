@@ -12,6 +12,7 @@
     "test:e2e": "node tests/e2e.mjs",
     "test:browser-save": "node tests/browser-save.mjs",
     "test:ios-background": "node tests/ios-background.mjs",
+    "test:mobile-gestures": "node tests/mobile-gestures.mjs",
     "test:launcher": "node tests/launcher-check.mjs"
   },
   "dependencies": {

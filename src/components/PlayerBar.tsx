@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { Heart, ListMusic, Maximize2, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '../store';
 import { artistIdFor } from '../lib/collections';
@@ -31,8 +32,27 @@ export function PlayerBar() {
 
   const openNowPlaying = () => setNowPlayingOpen(true);
 
+  // The whole mini-player is a tap target on a phone; controls keep their own
+  // behaviour. Links (artist) also open Now Playing in the mobile layout.
+  const handleBarClick = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('button, a, input, select, textarea, [role="slider"]')) return;
+    openNowPlaying();
+  };
+  const handleArtistClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches) {
+      event.preventDefault();
+      openNowPlaying();
+    }
+  };
+
   return (
-    <footer className={`player-bar ${isPlaying ? 'is-playing' : ''}`} aria-label="Плеер">
+    <footer
+      className={`player-bar ${isPlaying ? 'is-playing' : ''}`}
+      aria-label="Плеер"
+      data-testid="player-bar"
+      onClick={handleBarClick}
+    >
       <div className="player-mobile-progress" aria-hidden="true">
         <span style={{ width: `${percent}%` }} />
       </div>
@@ -68,6 +88,7 @@ export function PlayerBar() {
             className="player-artist"
             href={`#/artist/${artistIdFor(track.artist)}`}
             title={track.artist}
+            onClick={handleArtistClick}
           >
             {track.artist}
           </a>
