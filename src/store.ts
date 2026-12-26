@@ -19,6 +19,7 @@ import {
   deleteCachedTracks,
   deleteCustomCovers,
   deleteSourceRecord,
+  getCachedTracksBySource,
   getCustomCovers,
   getSources,
   pruneCachedTracks,
@@ -1134,6 +1135,16 @@ export const useAppStore = create<AppState>((set, get) => {
       }
 
       const previousSessionTracks = get().tracks.filter((track) => track.sourceId === 'session');
+      // Even after a page reload (which drops session-only tracks) the cached
+      // session metadata, likes, playlists and custom covers are still in
+      // IndexedDB/localStorage. Keep their ids -> paths so the next browser
+      // import can restore those covers and playlists.
+      const cachedSessionTracks = await getCachedTracksBySource('session');
+      const sessionTrackPaths = new Map<string, string>();
+      for (const track of previousSessionTracks) sessionTrackPaths.set(track.id, track.relativePath);
+      for (const track of cachedSessionTracks) {
+        if (!sessionTrackPaths.has(track.id)) sessionTrackPaths.set(track.id, track.relativePath);
+      }
       const wasEmpty = get().tracks.length === 0;
       setImportProgress({ label: 'Сохраняем музыку в браузер', done: 0, total: filtered.length });
 
@@ -1154,7 +1165,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
         let migratedCount = 0;
         let migratedCovers = 0;
-        if (previousSessionTracks.length > 0) {
+        if (sessionTrackPaths.size > 0) {
           const currentTracks = get().tracks;
           const byPath = new Map<string, Track>();
           const byBaseName = new Map<string, Track>();
@@ -1167,10 +1178,10 @@ export const useAppStore = create<AppState>((set, get) => {
             if (!byBaseName.has(baseName)) byBaseName.set(baseName, track);
           }
           const idMap = new Map<string, string>();
-          for (const old of previousSessionTracks) {
-            const oldBase = old.relativePath.split('/').pop() ?? old.relativePath;
-            const target = byPath.get(old.relativePath) ?? byBaseName.get(oldBase);
-            if (target && target.id !== old.id) idMap.set(old.id, target.id);
+          for (const [oldId, oldRelativePath] of sessionTrackPaths) {
+            const oldBase = oldRelativePath.split('/').pop() ?? oldRelativePath;
+            const target = byPath.get(oldRelativePath) ?? byBaseName.get(oldBase);
+            if (target && target.id !== oldId) idMap.set(oldId, target.id);
           }
           if (idMap.size > 0) {
             migratedCount = idMap.size;
@@ -1200,6 +1211,7 @@ export const useAppStore = create<AppState>((set, get) => {
               await deleteCustomCovers(oldCoverIds);
               for (const oldId of oldCoverIds) customCoverBlobs.delete(oldId);
             }
+            await deleteCachedTracks([...idMap.keys()]);
             applyTracks(get().tracks.filter((track) => !idMap.has(track.id)));
           }
         }

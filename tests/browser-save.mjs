@@ -295,6 +295,44 @@ try {
   );
   await context2.close();
 
+  // ---- Flow 3: restore covers/likes even after the session library was already lost on reload ----
+  const context3 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ru-RU' });
+  page = await context3.newPage();
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.onboarding-actions');
+  await page.locator('#file-input').setInputFiles(fixturePaths.slice(0, 3));
+  await waitRows(page, 3);
+  await dismissToasts(page);
+  await (await trackRow(page, 'After Midnight')).locator('.like-btn').click();
+  await page.waitForFunction(() => !!document.querySelector('.track-row .like-btn.is-liked'));
+  await addCustomCover(page, 'After Midnight');
+  // A normal reload drops session tracks — exactly the situation the user hit.
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => !document.querySelector('.boot-splash'));
+  check((await page.locator('.track-row').count()) === 0, 'session library is gone after reload (as expected)');
+  await page.locator('#browser-file-input').setInputFiles(fixturePaths.slice(0, 3));
+  await waitRows(page, 3);
+  await page.waitForFunction(
+    () => Array.from(document.querySelectorAll('.toast-success')).some((toast) => toast.textContent?.includes('Сохранено в браузер')),
+    null,
+    { timeout: 45000 },
+  );
+  await page.waitForTimeout(300);
+  await dismissToasts(page);
+  check((await page.locator('.track-row .like-btn.is-liked').count()) === 1, 'orphan like restored from IndexedDB');
+  check(
+    ((await (await trackRow(page, 'After Midnight')).locator('.track-cover img').getAttribute('src')) || '').startsWith('blob:'),
+    'orphan custom cover restored from IndexedDB',
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await waitRows(page, 3);
+  check((await page.locator('.track-row .like-btn.is-liked').count()) === 1, 'restored like survives another reload');
+  check(
+    ((await (await trackRow(page, 'After Midnight')).locator('.track-cover img').getAttribute('src')) || '').startsWith('blob:'),
+    'restored cover survives another reload',
+  );
+  await context3.close();
+
   console.log(`✓ Browser-local library checks passed: ${checks}`);
 } catch (error) {
   console.error('✗ Browser-local library check failed:', error.message);

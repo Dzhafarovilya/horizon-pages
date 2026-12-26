@@ -116,6 +116,15 @@ export async function pruneCachedTracks(sourceId: string, keepIds: Set<string>):
   }
 }
 
+export async function getCachedTracksBySource(sourceId: string): Promise<CachedTrack[]> {
+  try {
+    const records = await runRequest<CachedTrack[]>(TRACKS, 'readonly', (store) => store.getAll());
+    return records.filter((record) => record.sourceId === sourceId);
+  } catch {
+    return [];
+  }
+}
+
 export async function getSources(): Promise<SourceRecord[]> {
   try {
     const records = await runRequest<SourceRecord[]>(SOURCES, 'readonly', (store) => store.getAll());
