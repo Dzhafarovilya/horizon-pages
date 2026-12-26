@@ -28,6 +28,7 @@ import {
 } from './lib/db';
 import { collectDrop } from './lib/drop';
 import {
+  BROWSER_LIBRARY_DIR_NAME,
   copyIncomingFilesToBrowserLibrary,
   getBrowserLibraryHandle,
   isBrowserLibrarySupported,
@@ -653,6 +654,53 @@ export const useAppStore = create<AppState>((set, get) => {
     browser: record.storage === 'browser',
   });
 
+  /**
+   * Safari may refuse to structured-clone an OPFS FileSystemDirectoryHandle
+   * into IndexedDB (DataCloneError). The browser library is always stored in a
+   * fixed OPFS directory name, so we can re-open it on every launch and don't
+   * depend on the handle surviving in IndexedDB.
+   */
+  const loadSourceRecords = async (): Promise<SourceRecord[]> => {
+    let records = await getSources();
+    if (!isBrowserLibrarySupported()) return records;
+    let browserHandle: FileSystemDirectoryHandle | null = null;
+    try {
+      browserHandle = await getBrowserLibraryHandle(false);
+    } catch {
+      browserHandle = null;
+    }
+    if (!browserHandle) {
+      return records.filter(
+        (record) => record.storage !== 'browser' && record.name !== BROWSER_LIBRARY_DIR_NAME,
+      );
+    }
+    const existing = records.find(
+      (record) => record.storage === 'browser' || record.name === BROWSER_LIBRARY_DIR_NAME,
+    );
+    const current = get().sources.find((source) => source.browser);
+    const browserRecord: SourceRecord = {
+      id: existing?.id ?? current?.id ?? `src_${hashString(BROWSER_LIBRARY_DIR_NAME)}`,
+      name: BROWSER_LIBRARY_DIR_NAME,
+      kind: 'directory',
+      handle: browserHandle,
+      addedAt: existing?.addedAt ?? current?.addedAt ?? Date.now(),
+      storage: 'browser',
+    };
+    records = [
+      ...records.filter(
+        (record) =>
+          record !== existing && record.storage !== 'browser' && record.name !== BROWSER_LIBRARY_DIR_NAME,
+      ),
+      browserRecord,
+    ];
+    try {
+      await putSource(browserRecord);
+    } catch {
+      // Safari: handle not cloneable to IndexedDB — re-opened by name next time.
+    }
+    return records;
+  };
+
   const refreshSourceRecords = async (
     records: SourceRecord[],
     mode: 'add' | 'connect' | 'rescan',
@@ -881,7 +929,7 @@ export const useAppStore = create<AppState>((set, get) => {
         const pending = new Set<string>();
         let errors = 0;
         try {
-          records = await getSources();
+          records = await loadSourceRecords();
           const initialSources = records.map<SourceInfo>((record) => ({
             id: record.id,
             name: record.name,
@@ -1097,7 +1145,7 @@ export const useAppStore = create<AppState>((set, get) => {
       }
       let records: SourceRecord[] = [];
       try {
-        records = await getSources();
+        records = await loadSourceRecords();
       } catch {
         records = [];
       }
@@ -1133,7 +1181,7 @@ export const useAppStore = create<AppState>((set, get) => {
       }
       set({ sources: [...get().sources, withSourceRecord(record)] });
       await refreshSourceRecords([record], 'add');
-      if (!persisted) {
+      if (!persisted && !options?.browser) {
         get().toast('Треки добавлены, но доступ к папке не сохранился: после перезагрузки выберите её снова', 'info');
       }
     },
@@ -1297,7 +1345,7 @@ export const useAppStore = create<AppState>((set, get) => {
         get().toast('Сканирование уже идёт — дождитесь завершения', 'info');
         return;
       }
-      const records = await getSources();
+      const records = await loadSourceRecords();
       const targets = ids ? records.filter((record) => ids.includes(record.id)) : records;
       if (targets.length === 0) return;
       await refreshSourceRecords(targets, 'connect');
@@ -1308,7 +1356,7 @@ export const useAppStore = create<AppState>((set, get) => {
         get().toast('Сканирование уже идёт — дождитесь завершения', 'info');
         return;
       }
-      const records = await getSources();
+      const records = await loadSourceRecords();
       await refreshSourceRecords(records, 'rescan');
     },
 

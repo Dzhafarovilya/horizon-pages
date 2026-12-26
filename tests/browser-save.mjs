@@ -333,6 +333,58 @@ try {
   );
   await context3.close();
 
+  // ---- Flow 4: Safari may not persist the OPFS handle in IndexedDB at all ----
+  // Simulate a missing "sources" record and verify the library is re-opened by
+  // its fixed OPFS directory name on the next launch.
+  const context4 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ru-RU' });
+  await context4.addInitScript(() => {
+    try {
+      Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true });
+    } catch {
+      // ignore
+    }
+  });
+  page = await context4.newPage();
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.onboarding-actions');
+  const [chooser4] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('[data-testid="onboarding-add"]').click(),
+  ]);
+  await chooser4.setFiles(fixturePaths.slice(0, 2));
+  await waitRows(page, 2);
+  await dismissToasts(page);
+  await (await trackRow(page, 'After Midnight')).locator('.like-btn').click();
+  await page.waitForFunction(() => !!document.querySelector('.track-row .like-btn.is-liked'));
+  await addCustomCover(page, 'After Midnight');
+  const beforeWipe = await readStorage(page);
+  check(beforeWipe.sources.some((source) => source.storage === 'browser'), 'browser source exists before wipe');
+  await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('volna-db');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('sources', 'readwrite');
+      tx.objectStore('sources').clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await waitRows(page, 2);
+  check((await page.locator('.track-row').count()) === 2, 'OPFS library restored without a stored source handle');
+  check((await page.locator('.track-row .like-btn.is-liked').count()) === 1, 'like survives missing source handle');
+  check(
+    ((await (await trackRow(page, 'After Midnight')).locator('.track-cover img').getAttribute('src')) || '').startsWith('blob:'),
+    'cover survives missing source handle',
+  );
+  const afterRestore = await readStorage(page);
+  check(afterRestore.sources.some((source) => source.storage === 'browser'), 'source record is restored automatically');
+  await context4.close();
+
   console.log(`✓ Browser-local library checks passed: ${checks}`);
 } catch (error) {
   console.error('✗ Browser-local library check failed:', error.message);

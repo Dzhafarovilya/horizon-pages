@@ -18,6 +18,7 @@ import { isBrowserLibrarySupported } from '../lib/browser-library';
 import { buildAlbums, buildArtists, getLikedTracks, sortTracks } from '../lib/collections';
 import { formatLongDuration, formatTodayEyebrow, getGreeting, resolveAsset, ruPlural, tracksWord } from '../lib/format';
 import { Cover } from '../components/Cover';
+import { IosInstallNotice } from '../components/IosInstallNotice';
 import {
   AlbumCard,
   ArtistCard,
@@ -99,6 +100,7 @@ export function HomePage() {
                 {browserSavePrimary ? 'Отдельные файлы (временно)' : 'Выбрать отдельные файлы (временно)'}
               </button>
             </div>
+            <IosInstallNotice compact />
             <div className="onboarding-secondary">
               <span className="onboarding-drop-hint">
                 <Upload size={15} aria-hidden="true" />

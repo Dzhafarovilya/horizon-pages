@@ -14,6 +14,7 @@ import { useAppStore } from '../store';
 import { isBrowserLibrarySupported } from '../lib/browser-library';
 import { ruPlural, tracksWord } from '../lib/format';
 import { Modal } from './Modal';
+import { IosInstallNotice } from './IosInstallNotice';
 
 export function AddMusicModal() {
   const open = useAppStore((state) => state.addMusicOpen);
@@ -57,6 +58,7 @@ export function AddMusicModal() {
         Horizon читает теги, обложки, длительность и технические данные прямо из ваших файлов. Музыка не
         загружается в интернет и не требует аккаунта.
       </p>
+      <IosInstallNotice />
 
       {importProgress && (
         <div className="modal-progress" role="status">

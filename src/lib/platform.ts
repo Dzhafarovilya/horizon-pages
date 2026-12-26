@@ -26,3 +26,13 @@ export function configureIOSAudioSession(): void {
     // Older Safari: no-op, plain media element still works.
   }
 }
+
+/** True when running as an installed Home Screen web app (iOS or desktop). */
+export function isStandalonePWA(): boolean {
+  if (typeof window === 'undefined') return false;
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return (
+    iosStandalone ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
+  );
+}
